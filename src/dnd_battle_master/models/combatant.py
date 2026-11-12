@@ -1,0 +1,33 @@
+"""Base combatant model used by players and monsters."""
+
+from __future__ import annotations
+
+
+class Combatant:
+    def __init__(self, name: str, max_hp: int = 1, initiative: int = 0) -> None:
+        if max_hp <= 0:
+            raise ValueError("max_hp must be greater than zero")
+        self.name = name
+        self.max_hp = max_hp
+        self.current_hp = max_hp
+        self.initiative = initiative
+        self.alive = True
+
+    def damage(self, amount: int) -> None:
+        if amount < 0:
+            raise ValueError("damage amount cannot be negative")
+        self.current_hp = max(0, self.current_hp - amount)
+        if self.current_hp <= 0:
+            self.alive = False
+
+    def heal(self, amount: int) -> None:
+        if amount < 0:
+            raise ValueError("healing amount cannot be negative")
+        self.current_hp = min(self.max_hp, self.current_hp + amount)
+        self.alive = self.current_hp > 0
+
+    @property
+    def hp_percent(self) -> float:
+        if self.max_hp <= 0:
+            return 0.0
+        return (self.current_hp / self.max_hp) * 100

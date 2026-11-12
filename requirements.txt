@@ -1,0 +1,5 @@
+# Desktop UI
+pillow>=10.0.0
+
+# Local persistence
+sqlite3
