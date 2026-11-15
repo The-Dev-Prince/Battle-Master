@@ -1,6 +1,9 @@
 # DND Battle Master
 
-A Python desktop app for managing D&D encounter combat locally during a session.
+A local Python desktop app for managing D&D encounter combat. The DM can add
+players, custom monsters, and preset monsters; cycle initiative; and apply damage
+or healing. Combatants display current HP, an HP bar, and a low-health warning.
+Preset and custom monsters are stored locally in SQLite.
 
 ## Project structure
 
@@ -15,4 +18,14 @@ A Python desktop app for managing D&D encounter combat locally during a session.
 
 ```bash
 python app.py
+```
+
+The app creates `src/dnd_battle_master/data/monsters.db` and seeds the preset
+monster list on first launch. Player and encounter state is currently kept in
+memory for the duration of the app session.
+
+## Test
+
+```bash
+python -m unittest discover -s tests -v
 ```
