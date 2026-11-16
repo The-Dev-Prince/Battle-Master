@@ -11,6 +11,14 @@ from ..models.combatant import Combatant
 
 class EncounterDashboard:
     LOW_HEALTH_THRESHOLD = 25
+    ABILITY_LABELS = (
+        ("strength", "STR"),
+        ("dexterity", "DEX"),
+        ("constitution", "CON"),
+        ("intelligence", "INT"),
+        ("wisdom", "WIS"),
+        ("charisma", "CHA"),
+    )
 
     def __init__(self, root: tk.Tk, controller: CombatController) -> None:
         self.root = root
@@ -38,22 +46,40 @@ class EncounterDashboard:
         self.hp_var = tk.StringVar(value="10")
         self.initiative_var = tk.StringVar(value="0")
         self.kind_var = tk.StringVar(value="Player")
+        self.ability_modifier_vars = {
+            ability: tk.StringVar() for ability, _label in self.ABILITY_LABELS
+        }
 
         ttk.Label(entry_controls, text="Name").grid(row=0, column=0, sticky="w")
         ttk.Entry(entry_controls, textvariable=self.name_var, width=18).grid(row=1, column=0, padx=(0, 8))
         ttk.Label(entry_controls, text="Max HP").grid(row=0, column=1, sticky="w")
         ttk.Entry(entry_controls, textvariable=self.hp_var, width=8).grid(row=1, column=1, padx=(0, 8))
-        ttk.Label(entry_controls, text="Initiative").grid(row=0, column=2, sticky="w")
-        ttk.Entry(entry_controls, textvariable=self.initiative_var, width=8).grid(row=1, column=2, padx=(0, 8))
+        self.initiative_label = ttk.Label(entry_controls, text="Initiative (player)")
+        self.initiative_label.grid(row=0, column=2, sticky="w")
+        self.initiative_entry = ttk.Entry(
+            entry_controls, textvariable=self.initiative_var, width=8
+        )
+        self.initiative_entry.grid(row=1, column=2, padx=(0, 8))
         ttk.Label(entry_controls, text="Type").grid(row=0, column=3, sticky="w")
-        ttk.Combobox(
+        self.kind_combobox = ttk.Combobox(
             entry_controls,
             textvariable=self.kind_var,
             values=("Player", "Custom Monster"),
             state="readonly",
             width=16,
-        ).grid(row=1, column=3, padx=(0, 8))
+        )
+        self.kind_combobox.grid(row=1, column=3, padx=(0, 8))
+        self.kind_combobox.bind("<<ComboboxSelected>>", self._update_initiative_input)
         ttk.Button(entry_controls, text="Add", command=self._add_combatant).grid(row=1, column=4)
+        for column, (ability, label) in enumerate(self.ABILITY_LABELS):
+            ttk.Label(entry_controls, text=f"{label} modifier").grid(
+                row=2, column=column, sticky="w", padx=(0, 4)
+            )
+            ttk.Entry(
+                entry_controls,
+                textvariable=self.ability_modifier_vars[ability],
+                width=7,
+            ).grid(row=3, column=column, sticky="w", padx=(0, 4))
 
         preset_controls = ttk.LabelFrame(self.controls, text="Preset monster", padding=8)
         preset_controls.pack(side=tk.LEFT, fill=tk.Y)
@@ -100,45 +126,68 @@ class EncounterDashboard:
         style = ttk.Style(self.root)
         style.configure("LowHealth.Horizontal.TProgressbar", background="#c62828")
         style.configure("LowHealth.TLabel", foreground="#c62828")
+        self._update_initiative_input()
         self.refresh()
 
-    def _read_stats(self) -> tuple[str, int, int]:
+    def _update_initiative_input(self, _event: tk.Event | None = None) -> None:
+        if self.kind_var.get() == "Player":
+            self.initiative_label.configure(text="Initiative (player)")
+            self.initiative_entry.configure(state=tk.NORMAL)
+        else:
+            self.initiative_label.configure(text="Initiative (rolled)")
+            self.initiative_entry.configure(state=tk.DISABLED)
+
+    def _read_stats(self) -> tuple[str, int, int, dict[str, int]]:
         name = self.name_var.get().strip()
         if not name:
             raise ValueError("Enter a name.")
         try:
             max_hp = int(self.hp_var.get())
-            initiative = int(self.initiative_var.get())
         except ValueError as error:
-            raise ValueError("Max HP and initiative must be whole numbers.") from error
+            raise ValueError("Max HP must be a whole number.") from error
         if max_hp <= 0:
             raise ValueError("Max HP must be greater than zero.")
-        return name, max_hp, initiative
+
+        initiative = 0
+        if self.kind_var.get() == "Player":
+            try:
+                initiative = int(self.initiative_var.get())
+            except ValueError as error:
+                raise ValueError("Player initiative must be a whole number.") from error
+
+        ability_modifiers = {}
+        for ability, _label in self.ABILITY_LABELS:
+            try:
+                ability_modifiers[ability] = int(
+                    self.ability_modifier_vars[ability].get()
+                )
+            except ValueError as error:
+                raise ValueError(
+                    f"Enter a whole-number {ability.title()} modifier."
+                ) from error
+        return name, max_hp, initiative, ability_modifiers
 
     def _add_combatant(self) -> None:
         try:
-            name, max_hp, initiative = self._read_stats()
+            name, max_hp, initiative, ability_modifiers = self._read_stats()
             if self.kind_var.get() == "Player":
-                self.controller.add_player(name, max_hp, initiative)
+                self.controller.add_player(
+                    name, max_hp, initiative, ability_modifiers
+                )
             else:
-                self.controller.add_custom_monster(name, max_hp, initiative)
+                self.controller.add_custom_monster(
+                    name, max_hp, ability_modifiers
+                )
         except ValueError as error:
             messagebox.showerror("Cannot add combatant", str(error), parent=self.root)
             return
         self.name_var.set("")
+        for modifier_var in self.ability_modifier_vars.values():
+            modifier_var.set("")
         self.refresh()
 
     def _add_preset(self) -> None:
-        try:
-            initiative = int(self.initiative_var.get())
-        except ValueError:
-            messagebox.showerror(
-                "Cannot add monster", "Initiative must be a whole number.", parent=self.root
-            )
-            return
-        monster = self.controller.add_monster_from_compendium(
-            self.preset_var.get(), initiative
-        )
+        monster = self.controller.add_monster_from_compendium(self.preset_var.get())
         if monster is None:
             messagebox.showerror(
                 "Cannot add monster", "Select an available preset monster.", parent=self.root
@@ -167,7 +216,7 @@ class EncounterDashboard:
         active_name = self.active_combatant.name if self.active_combatant else "—"
         self.turn_label.configure(text=f"Current turn: {active_name}")
 
-        for combatant in self.controller.battle.combatants:
+        for combatant in self.controller.battle.get_turn_order(self.active_combatant):
             self._create_combatant_card(combatant)
 
     def _create_combatant_card(self, combatant: Combatant) -> None:
@@ -183,6 +232,11 @@ class EncounterDashboard:
             style="LowHealth.TLabel" if low_health else "TLabel",
         )
         hp_label.pack(anchor="w")
+        ability_text = "   ".join(
+            f"{label} {combatant.ability_modifiers[ability]:+d}"
+            for ability, label in self.ABILITY_LABELS
+        )
+        ttk.Label(card, text=ability_text).pack(anchor="w", pady=(2, 0))
         ttk.Progressbar(
             card,
             maximum=100,

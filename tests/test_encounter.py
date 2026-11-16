@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from src.dnd_battle_master.bestiary_manager.compendium import Compendium
 from src.dnd_battle_master.controllers.combat_controller import CombatController
@@ -37,8 +38,22 @@ class BattleTests(unittest.TestCase):
         battle.add_combatant(middle)
 
         self.assertEqual([c.name for c in battle.combatants], ["Fast", "Middle", "Slow"])
-        self.assertIs(battle.next_turn(), fast)
-        self.assertIs(battle.next_turn(), middle)
+        self.assertEqual(
+            [c.name for c in battle.get_turn_order(middle)],
+            ["Middle", "Slow", "Fast"],
+        )
+        active = battle.next_turn()
+        self.assertIs(active, fast)
+        self.assertEqual(
+            [c.name for c in battle.get_turn_order(active)],
+            ["Fast", "Middle", "Slow"],
+        )
+        active = battle.next_turn()
+        self.assertIs(active, middle)
+        self.assertEqual(
+            [c.name for c in battle.get_turn_order(active)],
+            ["Middle", "Slow", "Fast"],
+        )
         self.assertIs(battle.next_turn(), slow)
         self.assertIs(battle.next_turn(), fast)
 
@@ -68,14 +83,39 @@ class ControllerTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.compendium.list_preset_names()), 10)
 
     def test_controller_adds_preset_and_applies_healing_and_damage(self) -> None:
-        monster = self.controller.add_monster_from_compendium("Goblin", initiative=12)
+        with patch(
+            "src.dnd_battle_master.controllers.combat_controller.randint",
+            return_value=18,
+        ):
+            monster = self.controller.add_monster_from_compendium("Goblin")
         self.assertIsNotNone(monster)
-        self.assertEqual(monster.initiative, 12)
+        self.assertEqual(monster.dexterity_modifier, 2)
+        self.assertEqual(monster.initiative, 20)
 
         self.controller.apply_damage(monster, 5)
         self.assertEqual(monster.current_hp, 2)
         self.controller.apply_healing(monster, 3)
         self.assertEqual(monster.current_hp, 5)
+
+    def test_custom_monster_rolls_d20_plus_its_dexterity_modifier(self) -> None:
+        modifiers = {
+            "strength": 1,
+            "dexterity": -1,
+            "constitution": 0,
+            "intelligence": 0,
+            "wisdom": 0,
+            "charisma": 0,
+        }
+        with patch(
+            "src.dnd_battle_master.controllers.combat_controller.randint",
+            return_value=4,
+        ):
+            monster = self.controller.add_custom_monster(
+                "Clockwork Hound", 24, modifiers
+            )
+
+        self.assertEqual(monster.initiative, 3)
+        self.assertEqual(monster.ability_modifiers, modifiers)
 
     def test_defeated_combatant_is_removed_by_controller(self) -> None:
         player = self.controller.add_player("Ranger", max_hp=8, initiative=10)

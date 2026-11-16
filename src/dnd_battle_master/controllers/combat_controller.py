@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from random import randint
+
 from ..bestiary_manager.compendium import Compendium
 from ..models.battle import Battle
 from ..models.combatant import Combatant
+from ..models.monster import Monster
 from ..models.monster_custom import MonsterCustom
 from ..models.player import Player
 
@@ -19,30 +22,66 @@ class CombatController:
         self.battle.add_combatant(combatant)
         return combatant
 
-    def add_player(self, name: str, max_hp: int, initiative: int = 0) -> Player:
-        player = Player(name=name, max_hp=max_hp, initiative=initiative)
+    def add_player(
+        self,
+        name: str,
+        max_hp: int,
+        initiative: int = 0,
+        ability_modifiers: dict[str, int] | None = None,
+    ) -> Player:
+        player = Player(
+            name=name,
+            max_hp=max_hp,
+            initiative=initiative,
+            ability_modifiers=ability_modifiers,
+        )
         self.battle.add_combatant(player)
         return player
 
-    def add_custom_monster(self, name: str, max_hp: int, initiative: int = 0) -> MonsterCustom:
-        monster = MonsterCustom(name=name, max_hp=max_hp, initiative=initiative)
+    def add_custom_monster(
+        self,
+        name: str,
+        max_hp: int,
+        ability_modifiers: dict[str, int] | None = None,
+    ) -> MonsterCustom:
+        monster = MonsterCustom(
+            name=name,
+            max_hp=max_hp,
+            ability_modifiers=ability_modifiers,
+        )
         self.compendium.save_monster(monster)
-        self.battle.add_combatant(monster)
-        return monster
+        return self._add_monster_instance(monster)
 
-    def add_monster_from_compendium(
-        self, monster_name: str, initiative: int | None = None
-    ) -> Combatant | None:
+    def add_monster_from_compendium(self, monster_name: str) -> Monster | None:
         monster = self.compendium.lookup_monster(monster_name)
         if monster is None:
             return None
-        new_instance = Combatant(
-            monster.name,
-            monster.max_hp,
-            monster.initiative if initiative is None else initiative,
-        )
-        self.battle.add_combatant(new_instance)
-        return new_instance
+        return self._add_monster_instance(monster)
+
+    def _add_monster_instance(self, monster: Monster) -> Monster:
+        initiative = randint(1, 20) + monster.dexterity_modifier
+        ability_modifiers = dict(monster.ability_modifiers)
+        if isinstance(monster, MonsterCustom):
+            instance = MonsterCustom(
+                name=monster.name,
+                max_hp=monster.max_hp,
+                initiative=initiative,
+                challenge_rating=monster.challenge_rating,
+                ability_modifiers=ability_modifiers,
+            )
+            instance.set_stats(dict(monster.custom_stats))
+            if hasattr(monster, "ac"):
+                instance.set_ac(monster.ac)
+        else:
+            instance = Monster(
+                name=monster.name,
+                max_hp=monster.max_hp,
+                initiative=initiative,
+                challenge_rating=monster.challenge_rating,
+                ability_modifiers=ability_modifiers,
+            )
+        self.battle.add_combatant(instance)
+        return instance
 
     def apply_damage(self, combatant: Combatant, amount: int) -> None:
         combatant.damage(amount)

@@ -71,6 +71,12 @@ class Battle:
         self._round_wrapped = self.current_turn_index == 0
         return combatant
 
+    def get_turn_order(self, starting_combatant: Combatant | None = None) -> List[Combatant]:
+        if starting_combatant not in self.combatants:
+            return list(self.combatants)
+        starting_index = self.combatants.index(starting_combatant)
+        return self.combatants[starting_index:] + self.combatants[:starting_index]
+
     def sort_initiative(self) -> None:
         next_combatant = self._get_next_combatant()
         self.combatants.sort(key=lambda c: c.initiative, reverse=True)
