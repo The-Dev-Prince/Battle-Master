@@ -94,6 +94,11 @@ class CombatController:
             raise ValueError("Healing amount must be a whole number greater than zero.")
         combatant.heal(amount)
 
+    def set_temp_hp(self, combatant: Combatant, amount: int) -> None:
+        if amount < 0:
+            raise ValueError("Temporary HP must be a whole number of zero or greater.")
+        combatant.set_temp_hp(amount)
+
     def update_initiative(self, combatant: Combatant, initiative: int) -> None:
         self.battle.update_initiative(combatant, initiative)
 

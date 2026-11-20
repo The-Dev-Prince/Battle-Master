@@ -124,10 +124,74 @@ class EncounterDashboard:
         )
 
         style = ttk.Style(self.root)
-        style.configure("LowHealth.Horizontal.TProgressbar", background="#c62828")
         style.configure("LowHealth.TLabel", foreground="#c62828")
         self._update_initiative_input()
         self.refresh()
+
+    @staticmethod
+    def _interpolate_color(
+        start: tuple[int, int, int],
+        end: tuple[int, int, int],
+        amount: float,
+    ) -> str:
+        amount = max(0.0, min(1.0, amount))
+        red = round(start[0] + (end[0] - start[0]) * amount)
+        green = round(start[1] + (end[1] - start[1]) * amount)
+        blue = round(start[2] + (end[2] - start[2]) * amount)
+        return f"#{red:02x}{green:02x}{blue:02x}"
+
+    def _create_gradient_bar(
+        self,
+        parent: ttk.Frame | tk.LabelFrame,
+        percent: float,
+        height: int = 12,
+        color_end: tuple[int, int, int] | None = None,
+    ) -> tk.Canvas:
+        bar = tk.Canvas(parent, height=height, highlightthickness=0)
+        bar.pack(fill=tk.X, pady=(4, 6))
+
+        def draw(_event: tk.Event | None = None) -> None:
+            bar.delete("all")
+            width = max(1, bar.winfo_width())
+            bar.create_rectangle(0, 0, width, height, fill="#d9d9d9", outline="")
+            fill_width = width * max(0.0, min(100.0, percent)) / 100
+            if fill_width <= 0:
+                return
+            segment_count = max(1, int(fill_width))
+            if color_end is not None:
+                start = (66, 165, 245)
+                for segment in range(segment_count):
+                    left = segment * fill_width / segment_count
+                    right = (segment + 1) * fill_width / segment_count
+                    amount = segment / max(1, segment_count - 1)
+                    color = self._interpolate_color(start, color_end, amount)
+                    bar.create_rectangle(left, 0, right, height, fill=color, outline="")
+                return
+
+            green = (46, 125, 50)
+            yellow = (255, 193, 7)
+            red = (198, 40, 40)
+            for segment in range(segment_count):
+                left = segment * fill_width / segment_count
+                right = (segment + 1) * fill_width / segment_count
+                filled_percent = 100 * ((left + right) / 2) / width
+                if filled_percent >= 50:
+                    color = self._interpolate_color(
+                        yellow,
+                        green,
+                        (filled_percent - 50) / 50,
+                    )
+                else:
+                    color = self._interpolate_color(
+                        red,
+                        yellow,
+                        filled_percent / 50,
+                    )
+                bar.create_rectangle(left, 0, right, height, fill=color, outline="")
+
+        bar.bind("<Configure>", draw)
+        bar.after_idle(draw)
+        return bar
 
     def _update_initiative_input(self, _event: tk.Event | None = None) -> None:
         if self.kind_var.get() == "Player":
@@ -243,6 +307,31 @@ class EncounterDashboard:
         self.controller.update_initiative(combatant, initiative)
         self.refresh()
 
+    def _set_card_temp_hp(
+        self,
+        combatant: Combatant,
+        temp_hp_var: tk.StringVar,
+    ) -> None:
+        try:
+            temp_hp = int(temp_hp_var.get())
+        except ValueError as error:
+            messagebox.showerror(
+                "Cannot set Temporary HP",
+                "Temporary HP must be a whole number.",
+                parent=self.root,
+            )
+            return
+        try:
+            self.controller.set_temp_hp(combatant, temp_hp)
+        except ValueError as error:
+            messagebox.showerror(
+                "Cannot set Temporary HP",
+                str(error),
+                parent=self.root,
+            )
+            return
+        self.refresh()
+
     def refresh(self) -> None:
         for child in self.cards_frame.winfo_children():
             child.destroy()
@@ -273,12 +362,32 @@ class EncounterDashboard:
             for ability, label in self.ABILITY_LABELS
         )
         ttk.Label(card, text=ability_text).pack(anchor="w", pady=(2, 0))
-        ttk.Progressbar(
-            card,
-            maximum=100,
-            value=hp_percent,
-            style="LowHealth.Horizontal.TProgressbar" if low_health else "Horizontal.TProgressbar",
-        ).pack(fill=tk.X, pady=(4, 6))
+        self._create_gradient_bar(card, hp_percent)
+
+        if combatant.temp_hp > 0:
+            ttk.Label(card, text=f"Temporary HP {combatant.temp_hp}").pack(anchor="w")
+            self._create_gradient_bar(
+                card,
+                combatant.temp_hp_percent,
+                height=10,
+                color_end=(21, 101, 192),
+            )
+        temp_hp_row = ttk.Frame(card)
+        temp_hp_row.pack(anchor="w", pady=(0, 6))
+        ttk.Label(temp_hp_row, text="Set Temporary HP").pack(
+            side=tk.LEFT, padx=(0, 5)
+        )
+        temp_hp_var = tk.StringVar(value=str(combatant.temp_hp))
+        ttk.Entry(temp_hp_row, textvariable=temp_hp_var, width=8).pack(
+            side=tk.LEFT, padx=(0, 5)
+        )
+        ttk.Button(
+            temp_hp_row,
+            text="Set",
+            command=lambda target=combatant, value=temp_hp_var: self._set_card_temp_hp(
+                target, value
+            ),
+        ).pack(side=tk.LEFT)
 
         initiative_row = ttk.Frame(card)
         initiative_row.pack(anchor="w", pady=(0, 6))
