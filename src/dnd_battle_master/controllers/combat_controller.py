@@ -84,11 +84,18 @@ class CombatController:
         return instance
 
     def apply_damage(self, combatant: Combatant, amount: int) -> None:
+        if amount <= 0:
+            raise ValueError("Damage amount must be a whole number greater than zero.")
         combatant.damage(amount)
         self.battle.remove_defeated_combatants()
 
     def apply_healing(self, combatant: Combatant, amount: int) -> None:
+        if amount <= 0:
+            raise ValueError("Healing amount must be a whole number greater than zero.")
         combatant.heal(amount)
+
+    def update_initiative(self, combatant: Combatant, initiative: int) -> None:
+        self.battle.update_initiative(combatant, initiative)
 
     def next_turn(self) -> Combatant | None:
         return self.battle.next_turn()

@@ -6,7 +6,8 @@ or healing. Combatants display current HP, an HP bar, and a low-health warning.
 Preset and custom monsters are stored locally in SQLite. Players enter initiative
 manually; monsters roll `d20 + Dexterity modifier` when added. The dashboard moves
 the active combatant to the top of the display while preserving the initiative
-order for the remaining combatants.
+order for the remaining combatants. Combatant cards include an editable initiative
+value and separate Damage/Heal amount fields.
 
 When adding a player or custom monster, enter modifiers for Strength, Dexterity,
 Constitution, Intelligence, Wisdom, and Charisma. Preset monsters include default

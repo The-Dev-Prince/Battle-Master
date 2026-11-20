@@ -81,3 +81,9 @@ class Battle:
         next_combatant = self._get_next_combatant()
         self.combatants.sort(key=lambda c: c.initiative, reverse=True)
         self._restore_next_combatant(next_combatant)
+
+    def update_initiative(self, combatant: Combatant, initiative: int) -> None:
+        if combatant not in self.combatants:
+            raise ValueError("Combatant is not in the battle")
+        combatant.initiative = initiative
+        self.sort_initiative()

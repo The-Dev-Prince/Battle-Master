@@ -72,6 +72,29 @@ class BattleTests(unittest.TestCase):
         self.assertEqual([c.name for c in battle.combatants], ["First", "Third"])
         self.assertIs(battle.next_turn(), third)
 
+    def test_initiative_can_be_updated_and_combatants_resorted(self) -> None:
+        battle = Battle()
+        first = Combatant("First", max_hp=10, initiative=15)
+        second = Combatant("Second", max_hp=10, initiative=10)
+        battle.add_combatant(first)
+        battle.add_combatant(second)
+
+        battle.update_initiative(second, 20)
+
+        self.assertEqual([c.name for c in battle.combatants], ["Second", "First"])
+
+    def test_editing_initiative_reorders_the_next_turn_when_started(self) -> None:
+        battle = Battle()
+        first = Combatant("First", max_hp=10, initiative=15)
+        second = Combatant("Second", max_hp=10, initiative=10)
+        battle.add_combatant(first)
+        battle.add_combatant(second)
+
+        self.assertIs(battle.next_turn(), first)
+        battle.update_initiative(second, 20)
+
+        self.assertIs(battle.next_turn(), second)
+
 
 class ControllerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -116,6 +139,22 @@ class ControllerTests(unittest.TestCase):
 
         self.assertEqual(monster.initiative, 3)
         self.assertEqual(monster.ability_modifiers, modifiers)
+
+    def test_controller_applies_arbitrary_damage_and_healing_amounts(self) -> None:
+        player = self.controller.add_player("Wizard", max_hp=20, initiative=10)
+
+        self.controller.apply_damage(player, 7)
+        self.assertEqual(player.current_hp, 13)
+        self.controller.apply_healing(player, 1)
+        self.assertEqual(player.current_hp, 14)
+
+    def test_controller_rejects_non_positive_hp_amounts(self) -> None:
+        player = self.controller.add_player("Fighter", max_hp=20, initiative=10)
+
+        with self.assertRaises(ValueError):
+            self.controller.apply_damage(player, 0)
+        with self.assertRaises(ValueError):
+            self.controller.apply_healing(player, -5)
 
     def test_defeated_combatant_is_removed_by_controller(self) -> None:
         player = self.controller.add_player("Ranger", max_hp=8, initiative=10)

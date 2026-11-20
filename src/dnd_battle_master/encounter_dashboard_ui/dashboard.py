@@ -199,12 +199,48 @@ class EncounterDashboard:
         self.active_combatant = self.controller.next_turn()
         self.refresh()
 
-    def _damage(self, combatant: Combatant) -> None:
-        self.controller.apply_damage(combatant, 5)
+    def _read_card_amount(self, amount_var: tk.StringVar) -> int:
+        try:
+            amount = int(amount_var.get())
+        except ValueError as error:
+            raise ValueError("Amount must be a whole number.") from error
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero.")
+        return amount
+
+    def _damage(self, combatant: Combatant, amount_var: tk.StringVar) -> None:
+        try:
+            amount = self._read_card_amount(amount_var)
+            self.controller.apply_damage(combatant, amount)
+        except ValueError as error:
+            messagebox.showerror("Cannot apply damage", str(error), parent=self.root)
+            return
         self.refresh()
 
-    def _heal(self, combatant: Combatant) -> None:
-        self.controller.apply_healing(combatant, 5)
+    def _heal(self, combatant: Combatant, amount_var: tk.StringVar) -> None:
+        try:
+            amount = self._read_card_amount(amount_var)
+            self.controller.apply_healing(combatant, amount)
+        except ValueError as error:
+            messagebox.showerror("Cannot apply healing", str(error), parent=self.root)
+            return
+        self.refresh()
+
+    def _update_card_initiative(
+        self,
+        combatant: Combatant,
+        initiative_var: tk.StringVar,
+    ) -> None:
+        try:
+            initiative = int(initiative_var.get())
+        except ValueError as error:
+            messagebox.showerror(
+                "Cannot update initiative",
+                "Initiative must be a whole number.",
+                parent=self.root,
+            )
+            return
+        self.controller.update_initiative(combatant, initiative)
         self.refresh()
 
     def refresh(self) -> None:
@@ -220,7 +256,7 @@ class EncounterDashboard:
             self._create_combatant_card(combatant)
 
     def _create_combatant_card(self, combatant: Combatant) -> None:
-        card = ttk.LabelFrame(self.cards_frame, text=f"{combatant.name}  ·  Initiative {combatant.initiative}", padding=8)
+        card = ttk.LabelFrame(self.cards_frame, text=combatant.name, padding=8)
         card.pack(fill=tk.X, pady=4, padx=2)
 
         hp_percent = combatant.hp_percent
@@ -244,11 +280,41 @@ class EncounterDashboard:
             style="LowHealth.Horizontal.TProgressbar" if low_health else "Horizontal.TProgressbar",
         ).pack(fill=tk.X, pady=(4, 6))
 
-        actions = ttk.Frame(card)
-        actions.pack(anchor="e")
-        ttk.Button(
-            actions, text="Damage 5", command=lambda target=combatant: self._damage(target)
+        initiative_row = ttk.Frame(card)
+        initiative_row.pack(anchor="w", pady=(0, 6))
+        ttk.Label(initiative_row, text="Initiative").pack(side=tk.LEFT, padx=(0, 5))
+        initiative_var = tk.StringVar(value=str(combatant.initiative))
+        ttk.Entry(
+            initiative_row,
+            textvariable=initiative_var,
+            width=8,
         ).pack(side=tk.LEFT, padx=(0, 5))
         ttk.Button(
-            actions, text="Heal 5", command=lambda target=combatant: self._heal(target)
+            initiative_row,
+            text="Update",
+            command=lambda target=combatant, value=initiative_var: self._update_card_initiative(
+                target, value
+            ),
+        ).pack(side=tk.LEFT)
+
+        actions = ttk.Frame(card)
+        actions.pack(anchor="e")
+        ttk.Label(actions, text="Amount").pack(side=tk.LEFT, padx=(0, 5))
+        amount_var = tk.StringVar(value="5")
+        ttk.Entry(actions, textvariable=amount_var, width=8).pack(
+            side=tk.LEFT, padx=(0, 5)
+        )
+        ttk.Button(
+            actions,
+            text="Damage",
+            command=lambda target=combatant, amount=amount_var: self._damage(
+                target, amount
+            ),
+        ).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(
+            actions,
+            text="Heal",
+            command=lambda target=combatant, amount=amount_var: self._heal(
+                target, amount
+            ),
         ).pack(side=tk.LEFT)
