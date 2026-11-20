@@ -6,9 +6,60 @@ from pathlib import Path
 
 from src.dnd_battle_master.bestiary_manager.compendium import Compendium
 from src.dnd_battle_master.models.monster_custom import MonsterCustom
+from src.dnd_battle_master.models.player import Player
 
 
 class CompendiumPersistenceTests(unittest.TestCase):
+    def test_saved_player_is_available_after_reopen_and_can_be_deleted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "monsters.db"
+            compendium = Compendium(database_path)
+            player = Player(
+                "Arannis",
+                max_hp=28,
+                initiative=14,
+                character_class="Ranger",
+                ability_modifiers={
+                    "strength": 1,
+                    "dexterity": 4,
+                    "constitution": 2,
+                    "intelligence": 0,
+                    "wisdom": 3,
+                    "charisma": 1,
+                },
+            )
+            compendium.save_player(player)
+
+            reopened = Compendium(database_path)
+            loaded_player = reopened.lookup_player("Arannis")
+            self.assertIsNotNone(loaded_player)
+            self.assertEqual(loaded_player.max_hp, 28)
+            self.assertEqual(loaded_player.initiative, 14)
+            self.assertEqual(loaded_player.character_class, "Ranger")
+            self.assertEqual(loaded_player.dexterity_modifier, 4)
+
+            self.assertTrue(reopened.delete_saved_combatant("Arannis"))
+            reopened_again = Compendium(database_path)
+            self.assertIsNone(reopened_again.lookup_player("Arannis"))
+            self.assertNotIn("Arannis", reopened_again.list_preset_names())
+
+    def test_saved_custom_monster_can_be_deleted_without_removing_presets(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "monsters.db"
+            compendium = Compendium(database_path)
+            custom = MonsterCustom(
+                "Clockwork Hound",
+                max_hp=24,
+                initiative=3,
+                ability_modifiers={"dexterity": 2},
+            )
+            compendium.save_monster(custom)
+
+            self.assertTrue(compendium.delete_saved_combatant("Clockwork Hound"))
+            reopened = Compendium(database_path)
+            self.assertIsNone(reopened.lookup_monster("Clockwork Hound"))
+            self.assertIn("Goblin", reopened.list_preset_names())
+
     def test_preset_and_custom_monsters_are_available_after_reopen(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "monsters.db"

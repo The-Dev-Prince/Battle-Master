@@ -6,6 +6,7 @@ from src.dnd_battle_master.controllers.combat_controller import CombatController
 from src.dnd_battle_master.encounter_dashboard_ui.dashboard import EncounterDashboard
 from src.dnd_battle_master.models.battle import Battle
 from src.dnd_battle_master.models.combatant import Combatant
+from src.dnd_battle_master.models.player import Player
 
 
 class CombatantTests(unittest.TestCase):
@@ -230,6 +231,22 @@ class ControllerTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.controller.set_temp_hp(player, -1)
+
+    def test_controller_adds_saved_player_with_stored_stats(self) -> None:
+        saved = Player(
+            "Arannis",
+            max_hp=28,
+            initiative=14,
+            ability_modifiers={"dexterity": 4},
+        )
+        self.compendium.save_player(saved)
+
+        player = self.controller.add_saved_player_from_compendium("Arannis")
+
+        self.assertIsNotNone(player)
+        self.assertEqual(player.max_hp, 28)
+        self.assertEqual(player.initiative, 14)
+        self.assertEqual(player.dexterity_modifier, 4)
 
     def test_defeated_combatant_is_removed_by_controller(self) -> None:
         player = self.controller.add_player("Ranger", max_hp=8, initiative=10)

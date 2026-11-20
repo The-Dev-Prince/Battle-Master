@@ -58,6 +58,25 @@ class CombatController:
             return None
         return self._add_monster_instance(monster)
 
+    def add_saved_player_from_compendium(self, player_name: str) -> Player | None:
+        saved_player = self.compendium.lookup_player(player_name)
+        if saved_player is None:
+            return None
+        player = Player(
+            name=saved_player.name,
+            max_hp=saved_player.max_hp,
+            initiative=saved_player.initiative,
+            character_class=saved_player.character_class,
+            ability_modifiers=dict(saved_player.ability_modifiers),
+        )
+        self.battle.add_combatant(player)
+        return player
+
+    def delete_saved_combatant(self, name: str) -> bool:
+        if self.compendium.is_builtin_preset(name):
+            return False
+        return self.compendium.delete_saved_combatant(name)
+
     def _add_monster_instance(self, monster: Monster) -> Monster:
         initiative = randint(1, 20) + monster.dexterity_modifier
         ability_modifiers = dict(monster.ability_modifiers)

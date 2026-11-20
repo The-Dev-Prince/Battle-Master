@@ -10,6 +10,9 @@ order for the remaining combatants. Combatant cards include an editable initiati
 value, separate Damage/Heal amount fields, and an editable Temporary HP pool with
 its own progress bar. Damage is absorbed by Temporary HP before normal HP; healing
 never restores Temporary HP.
+Use the Save button to persist a player or custom monster in SQLite. Saved
+combatants appear in the preset dropdown and can be re-added in later sessions.
+Delete removes only saved combatants; built-in presets remain available.
 
 When adding a player or custom monster, enter modifiers for Strength, Dexterity,
 Constitution, Intelligence, Wisdom, and Charisma. Preset monsters include default

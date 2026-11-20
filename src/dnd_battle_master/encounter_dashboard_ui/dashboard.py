@@ -7,6 +7,8 @@ from tkinter import messagebox, ttk
 
 from ..controllers.combat_controller import CombatController
 from ..models.combatant import Combatant
+from ..models.monster_custom import MonsterCustom
+from ..models.player import Player
 
 
 class EncounterDashboard:
@@ -71,6 +73,9 @@ class EncounterDashboard:
         self.kind_combobox.grid(row=1, column=3, padx=(0, 8))
         self.kind_combobox.bind("<<ComboboxSelected>>", self._update_initiative_input)
         ttk.Button(entry_controls, text="Add", command=self._add_combatant).grid(row=1, column=4)
+        ttk.Button(entry_controls, text="Save", command=self._save_combatant).grid(
+            row=1, column=5, padx=(8, 0)
+        )
         for column, (ability, label) in enumerate(self.ABILITY_LABELS):
             ttk.Label(entry_controls, text=f"{label} modifier").grid(
                 row=2, column=column, sticky="w", padx=(0, 4)
@@ -85,14 +90,20 @@ class EncounterDashboard:
         preset_controls.pack(side=tk.LEFT, fill=tk.Y)
         preset_names = self.controller.compendium.list_preset_names()
         self.preset_var = tk.StringVar(value=preset_names[0] if preset_names else "")
-        ttk.Combobox(
+        self.preset_combobox = ttk.Combobox(
             preset_controls,
             textvariable=self.preset_var,
             values=preset_names,
             state="readonly",
             width=18,
-        ).pack(pady=(0, 5))
-        ttk.Button(preset_controls, text="Add preset", command=self._add_preset).pack(fill=tk.X)
+        )
+        self.preset_combobox.pack(pady=(0, 5))
+        ttk.Button(preset_controls, text="Add preset", command=self._add_preset).pack(
+            fill=tk.X
+        )
+        ttk.Button(preset_controls, text="Delete", command=self._delete_preset).pack(
+            fill=tk.X, pady=(5, 0)
+        )
 
         self.next_turn_button = ttk.Button(
             self.main_frame, text="Next Turn", command=self._next_turn
@@ -251,13 +262,78 @@ class EncounterDashboard:
         self.refresh()
 
     def _add_preset(self) -> None:
-        monster = self.controller.add_monster_from_compendium(self.preset_var.get())
-        if monster is None:
+        name = self.preset_var.get()
+        player = self.controller.add_saved_player_from_compendium(name)
+        if player is None:
+            monster = self.controller.add_monster_from_compendium(name)
+        else:
+            monster = None
+        if player is None and monster is None:
             messagebox.showerror(
                 "Cannot add monster", "Select an available preset monster.", parent=self.root
             )
             return
         self.refresh()
+
+    def _save_combatant(self) -> None:
+        try:
+            name, max_hp, initiative, ability_modifiers = self._read_stats()
+            if self.kind_var.get() == "Player":
+                player = Player(
+                    name=name,
+                    max_hp=max_hp,
+                    initiative=initiative,
+                    ability_modifiers=ability_modifiers,
+                )
+                self.controller.compendium.save_player(player)
+            else:
+                monster = MonsterCustom(
+                    name=name,
+                    max_hp=max_hp,
+                    ability_modifiers=ability_modifiers,
+                )
+                self.controller.compendium.save_monster(monster)
+        except ValueError as error:
+            messagebox.showerror("Cannot save combatant", str(error), parent=self.root)
+            return
+        self._refresh_preset_names()
+
+    def _delete_preset(self) -> None:
+        name = self.preset_var.get()
+        if not name:
+            messagebox.showerror(
+                "Cannot delete combatant",
+                "Select a saved combatant.",
+                parent=self.root,
+            )
+            return
+        if self.controller.compendium.is_builtin_preset(name):
+            messagebox.showerror(
+                "Cannot delete preset",
+                "Built-in preset monsters cannot be deleted.",
+                parent=self.root,
+            )
+            return
+        if not messagebox.askyesno(
+            "Delete saved combatant",
+            f"Delete '{name}'?",
+            parent=self.root,
+        ):
+            return
+        if not self.controller.delete_saved_combatant(name):
+            messagebox.showerror(
+                "Cannot delete combatant",
+                "This combatant is not saved.",
+                parent=self.root,
+            )
+            return
+        self._refresh_preset_names()
+
+    def _refresh_preset_names(self) -> None:
+        names = self.controller.compendium.list_preset_names()
+        self.preset_combobox.configure(values=names)
+        if names:
+            self.preset_var.set(names[0])
 
     def _next_turn(self) -> None:
         self.active_combatant = self.controller.next_turn()
