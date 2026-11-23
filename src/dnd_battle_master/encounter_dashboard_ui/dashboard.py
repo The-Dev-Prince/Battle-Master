@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
+
+from PIL import Image, ImageTk, ImageOps
 
 from ..controllers.combat_controller import CombatController
 from ..models.combatant import Combatant
@@ -13,6 +16,7 @@ from ..models.player import Player
 
 class EncounterDashboard:
     LOW_HEALTH_THRESHOLD = 25
+    COMBATANT_CARD_HEIGHT = 210
     ABILITY_LABELS = (
         ("strength", "STR"),
         ("dexterity", "DEX"),
@@ -37,18 +41,18 @@ class EncounterDashboard:
         self.style = style
 
         self.light_theme = {
-            "app": "#f5f7fa",
-            "panel": "#ffffff",
-            "card": "#ffffff",
-            "text": "#1f2937",
-            "border": "#d0d7de",
-            "title": "#111827",
-            "low_health": "#b91c1c",
-            "field": "#ffffff",
-            "field_text": "#1f2937",
-            "button": "#e8edf3",
-            "button_active": "#dce4ec",
-            "button_pressed": "#cbd5e1",
+            "app": "#D39F83",
+            "panel": "#F0F2F5",
+            "card": "#FFFFFF",
+            "text": "#1D1B20",
+            "border": "#CAC4D0",
+            "title": "#1D1B20",
+            "low_health": "#B3261E",
+            "field": "#FFFBFE",
+            "field_text": "#1D1B20",
+            "button": "#E7E0EC",
+            "button_active": "#D8D1DF",
+            "button_pressed": "#CCC4D4",
         }
 
         self.dark_theme = {
@@ -67,6 +71,8 @@ class EncounterDashboard:
         }
 
         self.dark_mode_var = tk.BooleanVar(value=False)
+        self.background_image: ImageTk.PhotoImage | None = None
+        self.background_image_path = Path(__file__).resolve().parents[3] / "d-d-dm-screen.jpg"
 
         self.main_frame = ttk.Frame(self.root, padding=16)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
@@ -197,22 +203,9 @@ class EncounterDashboard:
         self.cards_canvas.configure(yscrollcommand=self.cards_scrollbar.set)
         self.cards_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.cards_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.cards_frame = ttk.Frame(self.cards_canvas)
-        self.cards_window = self.cards_canvas.create_window(
-            (0, 0), window=self.cards_frame, anchor="nw"
-        )
-        self.cards_frame.bind(
-            "<Configure>",
-            lambda _event: self.cards_canvas.configure(
-                scrollregion=self.cards_canvas.bbox("all")
-            ),
-        )
-        self.cards_canvas.bind(
-            "<Configure>",
-            lambda event: self.cards_canvas.itemconfigure(
-                self.cards_window, width=event.width
-            ),
-        )
+        self.card_widgets: list[tk.Widget] = []
+
+        self.cards_canvas.bind("<Configure>", self._on_cards_canvas_configure)
 
         self._apply_theme()
         self._update_initiative_input()
@@ -342,19 +335,19 @@ class EncounterDashboard:
 
         self.style.configure(
             "CombatCard.TLabelframe",
-            background=card_background,
+            background=app_background,
             bordercolor=border_color,
         )
         self.style.configure(
             "CombatCard.TLabelframe.Label",
-            background=card_background,
+            background=app_background,
             foreground=theme["title"],
         )
-        self.style.configure("Card.TFrame", background=card_background)
-        self.style.configure("Card.TLabel", background=card_background, foreground=text_color)
+        self.style.configure("Card.TFrame", background=app_background)
+        self.style.configure("Card.TLabel", background=app_background, foreground=text_color)
         self.style.configure(
             "LowHealth.TLabel",
-            background=card_background,
+            background=app_background,
             foreground=theme["low_health"],
         )
         self.style.configure(
@@ -388,6 +381,12 @@ class EncounterDashboard:
 
         if hasattr(self, "cards_canvas"):
             self.cards_canvas.configure(bg=app_background)
+            self.root.after_idle(
+                lambda: self._apply_canvas_background(
+                    self.cards_canvas.winfo_width(),
+                    self.cards_canvas.winfo_height(),
+                )
+            )
 
     def _toggle_theme(self) -> None:
         self._apply_theme()
@@ -597,98 +596,266 @@ class EncounterDashboard:
             return
         self.refresh()
 
+    def _on_cards_canvas_configure(self, event: tk.Event) -> None:
+        if getattr(self, "background_resize_job", None) is not None:
+            self.root.after_cancel(self.background_resize_job)
+        self.background_resize_job = self.root.after(
+            75,
+            lambda: self._apply_canvas_background(event.width, event.height),
+        )
+
+    def _apply_canvas_background(self, width: int | None = None, height: int | None = None) -> None:
+        if not hasattr(self, "cards_canvas"):
+            return
+
+        self.background_resize_job = None
+        canvas_width = width or max(1, self.cards_canvas.winfo_width())
+        canvas_height = height or max(1, self.cards_canvas.winfo_height())
+
+        if self.dark_mode_var.get():
+            self.cards_canvas.delete("dashboard_background")
+            self.background_image = None
+            self.cards_canvas.configure(bg=self.dark_theme["app"])
+            return
+
+        light_app = self.light_theme["app"]
+        self.cards_canvas.configure(bg=light_app)
+
+        try:
+            with Image.open(self.background_image_path) as source:
+                fitted = ImageOps.fit(
+                    source.convert("RGB"),
+                    (canvas_width, canvas_height),
+                    method=Image.Resampling.LANCZOS,
+                    centering=(0.5, 0.5),
+                )
+                base = fitted.convert("RGBA")
+                tint = Image.new("RGBA", fitted.size, (248, 249, 252, 150))
+                base = Image.alpha_composite(base, tint)
+                self.background_image = ImageTk.PhotoImage(base)
+        except (OSError, ValueError):
+            self.cards_canvas.delete("dashboard_background")
+            self.background_image = None
+            return
+
+        self.cards_canvas.delete("dashboard_background")
+        self.cards_canvas.create_image(
+            0,
+            0,
+            image=self.background_image,
+            anchor="nw",
+            tags=("dashboard_background",),
+        )
+        self.cards_canvas.lower("dashboard_background")
+
     def refresh(self) -> None:
-        for child in self.cards_frame.winfo_children():
-            child.destroy()
+        for widget in getattr(self, "card_widgets", []):
+            widget.destroy()
+        self.card_widgets = []
+        self.cards_canvas.delete("combatant_card")
 
         if self.active_combatant not in self.controller.battle.combatants:
             self.active_combatant = None
         active_name = self.active_combatant.name if self.active_combatant else "—"
         self.turn_label.configure(text=f"Current turn: {active_name}")
 
+        canvas_width = max(1, self.cards_canvas.winfo_width())
+        y = 8
         for combatant in self.controller.battle.get_turn_order(self.active_combatant):
-            self._create_combatant_card(combatant)
+            y = self._create_combatant_card(combatant, y, canvas_width)
 
-    def _create_combatant_card(self, combatant: Combatant) -> None:
-        card = ttk.LabelFrame(self.cards_frame, text=combatant.name, padding=8, style="CombatCard.TLabelframe")
-        card.pack(fill=tk.X, pady=4, padx=2)
+        self.cards_canvas.configure(scrollregion=(0, 0, canvas_width, y))
+
+    def _create_combatant_card(self, combatant: Combatant, y: int, canvas_width: int) -> int:
+        left = 8
+        right = canvas_width - 8
+        border_color = (
+            self.light_theme["border"]
+            if not self.dark_mode_var.get()
+            else self.dark_theme["border"]
+        )
+        title_color = (
+            self.light_theme["title"]
+            if not self.dark_mode_var.get()
+            else self.dark_theme["title"]
+        )
+        text_color = (
+            self.light_theme["text"]
+            if not self.dark_mode_var.get()
+            else self.dark_theme["text"]
+        )
+
+        card_height = 206
+        if combatant.temp_hp > 0:
+            card_height += 28
+        bottom = y + card_height
+        self.cards_canvas.create_rectangle(
+            left, y, right, bottom,
+            fill="#ffffff",
+            stipple="gray25",
+            outline=border_color,
+            width=1,
+            tags=("combatant_card",),
+        )
+
+        self.cards_canvas.create_text(
+            left + 12, y + 18,
+            text=combatant.name,
+            anchor="w",
+            fill=title_color,
+            font=(self.FONT_FAMILY, 11, "bold"),
+            tags=("combatant_card",),
+        )
 
         hp_percent = combatant.hp_percent
         low_health = hp_percent <= self.LOW_HEALTH_THRESHOLD
         hp_text = f"HP {combatant.current_hp} / {combatant.max_hp} ({hp_percent:.0f}%)"
-        hp_label = ttk.Label(
-            card,
-            text=hp_text + ("  LOW HP" if low_health else ""),
-            style="LowHealth.TLabel" if low_health else "Card.TLabel",
+        if low_health:
+            hp_text += "  LOW HP"
+        hp_color = (
+            self.light_theme["low_health"]
+            if not self.dark_mode_var.get()
+            else self.dark_theme["low_health"]
         )
-        hp_label.pack(anchor="w")
-        self._create_gradient_bar(card, hp_percent, height=12)
+        self.cards_canvas.create_text(
+            left + 12, y + 43,
+            text=hp_text,
+            anchor="w",
+            fill=hp_color if low_health else text_color,
+            font=(self.FONT_FAMILY, 9),
+            tags=("combatant_card",),
+        )
+
+        bar_y = y + 54
+        bar_height = 12
+        self.cards_canvas.create_rectangle(
+            left + 12, bar_y, right - 12, bar_y + bar_height,
+            fill="#d9d9d9", outline="",
+            tags=("combatant_card",),
+        )
+        fill_width = max(0.0, (right - left - 24) * hp_percent / 100)
+        if fill_width > 0:
+            if hp_percent >= 50:
+                bar_color = "#2e7d32"
+            elif hp_percent >= 25:
+                bar_color = "#ffc107"
+            else:
+                bar_color = "#c62828"
+            self.cards_canvas.create_rectangle(
+                left + 12, bar_y, left + 12 + fill_width, bar_y + bar_height,
+                fill=bar_color, outline="",
+                tags=("combatant_card",),
+            )
+
         ability_text = "   ".join(
             f"{label} {combatant.ability_modifiers[ability]:+d}"
             for ability, label in self.ABILITY_LABELS
         )
-        ttk.Label(card, text=ability_text, style="Card.TLabel").pack(anchor="w", pady=(2, 0))
+        self.cards_canvas.create_text(
+            left + 12, y + 82,
+            text=ability_text,
+            anchor="w",
+            fill=text_color,
+            tags=("combatant_card",),
+        )
 
+        row_y = y + 104
         if combatant.temp_hp > 0:
-            ttk.Label(card, text=f"Temporary HP {combatant.temp_hp}", style="Card.TLabel").pack(anchor="w")
-            self._create_gradient_bar(
-                card,
-                combatant.temp_hp_percent,
-                height=10,
-                color_end=(21, 101, 192),
+            self.cards_canvas.create_text(
+                left + 12, row_y,
+                text=f"Temporary HP {combatant.temp_hp}",
+                anchor="w",
+                fill=text_color,
+                tags=("combatant_card",),
             )
-        temp_hp_row = ttk.Frame(card, style="Card.TFrame")
-        temp_hp_row.pack(anchor="w", pady=(0, 6))
-        ttk.Label(temp_hp_row, text="Set Temporary HP", style="Card.TLabel").pack(
-            side=tk.LEFT, padx=(0, 5)
+            temp_bar_y = row_y + 10
+            temp_width = right - left - 24
+            fill_width = temp_width * combatant.temp_hp_percent / 100
+            self.cards_canvas.create_rectangle(
+                left + 12, temp_bar_y, right - 12, temp_bar_y + 10,
+                fill="#d9d9d9", outline="",
+                tags=("combatant_card",),
+            )
+            if fill_width > 0:
+                self.cards_canvas.create_rectangle(
+                    left + 12, temp_bar_y, left + 12 + fill_width,
+                    temp_bar_y + 10, fill="#1565c0", outline="",
+                    tags=("combatant_card",),
+                )
+            row_y += 30
+
+        temp_label = tk.Label(self.cards_canvas, text="Set Temporary HP", bg=self.cards_canvas["bg"])
+        temp_label_id = self.cards_canvas.create_window(
+            left + 12, row_y - 8, window=temp_label, anchor="nw", tags=("combatant_card",)
         )
+        self.card_widgets.append(temp_label)
         temp_hp_var = tk.StringVar(value=str(combatant.temp_hp))
-        ttk.Entry(temp_hp_row, textvariable=temp_hp_var, width=8).pack(
-            side=tk.LEFT, padx=(0, 5)
+        temp_entry = ttk.Entry(self.cards_canvas, textvariable=temp_hp_var, width=8)
+        temp_entry_id = self.cards_canvas.create_window(
+            left + 138, row_y - 10, window=temp_entry, anchor="nw", tags=("combatant_card",)
         )
-        ttk.Button(
-            temp_hp_row,
+        self.card_widgets.append(temp_entry)
+        temp_set = ttk.Button(
+            self.cards_canvas,
             text="Set",
-            command=lambda target=combatant, value=temp_hp_var: self._set_card_temp_hp(
-                target, value
-            ),
-        ).pack(side=tk.LEFT)
-
-        initiative_row = ttk.Frame(card, style="Card.TFrame")
-        initiative_row.pack(anchor="w", pady=(0, 6))
-        ttk.Label(initiative_row, text="Initiative", style="Card.TLabel").pack(side=tk.LEFT, padx=(0, 5))
-        initiative_var = tk.StringVar(value=str(combatant.initiative))
-        ttk.Entry(
-            initiative_row,
-            textvariable=initiative_var,
-            width=8,
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(
-            initiative_row,
-            text="Update",
-            command=lambda target=combatant, value=initiative_var: self._update_card_initiative(
-                target, value
-            ),
-        ).pack(side=tk.LEFT)
-
-        actions = ttk.Frame(card, style="Card.TFrame")
-        actions.pack(anchor="e")
-        ttk.Label(actions, text="Amount", style="Card.TLabel").pack(side=tk.LEFT, padx=(0, 5))
-        amount_var = tk.StringVar(value="5")
-        ttk.Entry(actions, textvariable=amount_var, width=8).pack(
-            side=tk.LEFT, padx=(0, 5)
+            command=lambda target=combatant, value=temp_hp_var: self._set_card_temp_hp(target, value),
         )
-        ttk.Button(
-            actions,
+        self.cards_canvas.create_window(
+            left + 210, row_y - 11, window=temp_set, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(temp_set)
+
+        initiative_row_y = row_y + 34
+        initiative_label = tk.Label(self.cards_canvas, text="Initiative", bg=self.cards_canvas["bg"])
+        self.cards_canvas.create_window(
+            left + 12, initiative_row_y - 8, window=initiative_label, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(initiative_label)
+        initiative_var = tk.StringVar(value=str(combatant.initiative))
+        initiative_entry = ttk.Entry(self.cards_canvas, textvariable=initiative_var, width=8)
+        self.cards_canvas.create_window(
+            left + 90, initiative_row_y - 10, window=initiative_entry, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(initiative_entry)
+        initiative_set = ttk.Button(
+            self.cards_canvas,
+            text="Update",
+            command=lambda target=combatant, value=initiative_var: self._update_card_initiative(target, value),
+        )
+        self.cards_canvas.create_window(
+            left + 162, initiative_row_y - 11, window=initiative_set, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(initiative_set)
+
+        actions_y = initiative_row_y + 52
+        amount_label = tk.Label(self.cards_canvas, text="Amount", bg=self.cards_canvas["bg"])
+        self.cards_canvas.create_window(
+            right - 395, actions_y - 8, window=amount_label, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(amount_label)
+        amount_var = tk.StringVar(value="5")
+        amount_entry = ttk.Entry(self.cards_canvas, textvariable=amount_var, width=8)
+        self.cards_canvas.create_window(
+            right - 330, actions_y - 10, window=amount_entry, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(amount_entry)
+        damage_button = ttk.Button(
+            self.cards_canvas,
             text="Damage",
-            command=lambda target=combatant, amount=amount_var: self._damage(
-                target, amount
-            ),
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(
-            actions,
+            command=lambda target=combatant, amount=amount_var: self._damage(target, amount),
+        )
+        self.cards_canvas.create_window(
+            right - 256, actions_y - 11, window=damage_button, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(damage_button)
+        heal_button = ttk.Button(
+            self.cards_canvas,
             text="Heal",
-            command=lambda target=combatant, amount=amount_var: self._heal(
-                target, amount
-            ),
-        ).pack(side=tk.LEFT)
+            command=lambda target=combatant, amount=amount_var: self._heal(target, amount),
+        )
+        self.cards_canvas.create_window(
+            right - 172, actions_y - 11, window=heal_button, anchor="nw", tags=("combatant_card",)
+        )
+        self.card_widgets.append(heal_button)
+
+        return bottom + 8
