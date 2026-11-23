@@ -606,6 +606,7 @@ class EncounterDashboard:
             style="LowHealth.TLabel" if low_health else "Card.TLabel",
         )
         hp_label.pack(anchor="w")
+        self._create_gradient_bar(card, hp_percent, height=12)
         ability_text = "   ".join(
             f"{label} {combatant.ability_modifiers[ability]:+d}"
             for ability, label in self.ABILITY_LABELS
