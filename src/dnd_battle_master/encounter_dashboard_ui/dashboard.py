@@ -27,25 +27,28 @@ class EncounterDashboard:
         self.controller = controller
         self.active_combatant: Combatant | None = None
         self.root.title("DND Battle Master")
-        self.root.geometry("1200x800")
+        self.root.geometry("1280x820")
+        self.root.minsize(960, 640)
+
+        self.FONT_FAMILY = "Segoe UI"
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
         self.style = style
 
         self.light_theme = {
-            "app": "#f0f0f0",
-            "panel": "#e8e8e8",
+            "app": "#f5f7fa",
+            "panel": "#ffffff",
             "card": "#ffffff",
-            "text": "#111827",
-            "border": "#a3a3a3",
+            "text": "#1f2937",
+            "border": "#d0d7de",
             "title": "#111827",
-            "low_health": "#c62828",
+            "low_health": "#b91c1c",
             "field": "#ffffff",
-            "field_text": "#111827",
-            "button": "#dedede",
-            "button_active": "#cfcfcf",
-            "button_pressed": "#bfbfbf",
+            "field_text": "#1f2937",
+            "button": "#e8edf3",
+            "button_active": "#dce4ec",
+            "button_pressed": "#cbd5e1",
         }
 
         self.dark_theme = {
@@ -65,16 +68,16 @@ class EncounterDashboard:
 
         self.dark_mode_var = tk.BooleanVar(value=False)
 
-        self.main_frame = ttk.Frame(self.root, padding=10)
+        self.main_frame = ttk.Frame(self.root, padding=16)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
 
         header_frame = ttk.Frame(self.main_frame)
-        header_frame.pack(fill=tk.X)
+        header_frame.pack(fill=tk.X, pady=(0, 12))
 
         self.title_label = ttk.Label(
             header_frame,
             text="Encounter Dashboard",
-            font=("Segoe UI", 16, "bold"),
+            font=(self.FONT_FAMILY, 20, "bold"),
         )
         self.title_label.pack(side=tk.LEFT)
 
@@ -84,21 +87,25 @@ class EncounterDashboard:
             variable=self.dark_mode_var,
             command=self._toggle_theme,
         )
-        self.dark_mode_switch.pack(side=tk.RIGHT)
+        self.dark_mode_switch.pack(side=tk.RIGHT, padx=(8, 0))
 
-        self.turn_label = ttk.Label(self.main_frame, text="Current turn: —", font=("Segoe UI", 11, "bold"))
-        self.turn_label.pack(anchor="w", pady=(8, 4))
+        self.turn_label = ttk.Label(
+            self.main_frame,
+            text="Current turn: —",
+            font=(self.FONT_FAMILY, 12, "bold"),
+        )
+        self.turn_label.pack(anchor="w", pady=(0, 12))
 
         self.controls = ttk.Frame(self.main_frame)
-        self.controls.pack(fill=tk.X, pady=(4, 10))
+        self.controls.pack(fill=tk.X, pady=(0, 12))
 
         entry_controls = ttk.LabelFrame(
             self.controls,
             text="Add player or custom monster",
-            padding=8,
+            padding=12,
             style="Panel.TLabelframe",
         )
-        entry_controls.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        entry_controls.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 12))
 
         self.name_var = tk.StringVar()
         self.hp_var = tk.StringVar(value="10")
@@ -108,17 +115,24 @@ class EncounterDashboard:
             ability: tk.StringVar() for ability, _label in self.ABILITY_LABELS
         }
 
-        ttk.Label(entry_controls, text="Name").grid(row=0, column=0, sticky="w")
-        ttk.Entry(entry_controls, textvariable=self.name_var, width=18).grid(row=1, column=0, padx=(0, 8))
-        ttk.Label(entry_controls, text="Max HP").grid(row=0, column=1, sticky="w")
-        ttk.Entry(entry_controls, textvariable=self.hp_var, width=8).grid(row=1, column=1, padx=(0, 8))
+        for column in range(6):
+            entry_controls.grid_columnconfigure(column, weight=1, uniform="ability")
+
+        ttk.Label(entry_controls, text="Name").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        ttk.Entry(entry_controls, textvariable=self.name_var, width=18).grid(
+            row=1, column=0, sticky="ew", padx=(0, 12)
+        )
+        ttk.Label(entry_controls, text="Max HP").grid(row=0, column=1, sticky="w", padx=(0, 8))
+        ttk.Entry(entry_controls, textvariable=self.hp_var, width=8).grid(
+            row=1, column=1, sticky="ew", padx=(0, 12)
+        )
         self.initiative_label = ttk.Label(entry_controls, text="Initiative (player)")
-        self.initiative_label.grid(row=0, column=2, sticky="w")
+        self.initiative_label.grid(row=0, column=2, sticky="w", padx=(0, 8))
         self.initiative_entry = ttk.Entry(
             entry_controls, textvariable=self.initiative_var, width=8
         )
-        self.initiative_entry.grid(row=1, column=2, padx=(0, 8))
-        ttk.Label(entry_controls, text="Type").grid(row=0, column=3, sticky="w")
+        self.initiative_entry.grid(row=1, column=2, sticky="ew", padx=(0, 12))
+        ttk.Label(entry_controls, text="Type").grid(row=0, column=3, sticky="w", padx=(0, 8))
         self.kind_combobox = ttk.Combobox(
             entry_controls,
             textvariable=self.kind_var,
@@ -126,26 +140,28 @@ class EncounterDashboard:
             state="readonly",
             width=16,
         )
-        self.kind_combobox.grid(row=1, column=3, padx=(0, 8))
+        self.kind_combobox.grid(row=1, column=3, sticky="ew", padx=(0, 12))
         self.kind_combobox.bind("<<ComboboxSelected>>", self._update_initiative_input)
-        ttk.Button(entry_controls, text="Add", command=self._add_combatant).grid(row=1, column=4)
+        ttk.Button(entry_controls, text="Add", command=self._add_combatant).grid(
+            row=1, column=4, sticky="ew", padx=(0, 8)
+        )
         ttk.Button(entry_controls, text="Save", command=self._save_combatant).grid(
-            row=1, column=5, padx=(8, 0)
+            row=1, column=5, sticky="ew"
         )
         for column, (ability, label) in enumerate(self.ABILITY_LABELS):
             ttk.Label(entry_controls, text=f"{label} modifier").grid(
-                row=2, column=column, sticky="w", padx=(0, 4)
+                row=2, column=column, sticky="w", padx=(0, 8), pady=(12, 4)
             )
             ttk.Entry(
                 entry_controls,
                 textvariable=self.ability_modifier_vars[ability],
                 width=7,
-            ).grid(row=3, column=column, sticky="w", padx=(0, 4))
+            ).grid(row=3, column=column, sticky="ew", padx=(0, 8))
 
         preset_controls = ttk.LabelFrame(
             self.controls,
             text="Preset monster",
-            padding=8,
+            padding=12,
             style="Panel.TLabelframe",
         )
         preset_controls.pack(side=tk.LEFT, fill=tk.Y)
@@ -302,7 +318,7 @@ class EncounterDashboard:
             foreground=text_color,
             bordercolor=border_color,
             focusthickness=1,
-            padding=(8, 4),
+            padding=(12, 6),
         )
         self.style.map(
             "TButton",
