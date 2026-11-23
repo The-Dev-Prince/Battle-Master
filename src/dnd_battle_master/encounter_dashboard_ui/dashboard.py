@@ -29,6 +29,60 @@ class EncounterDashboard:
         self.root.title("DND Battle Master")
         self.root.geometry("1200x800")
 
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+
+        app_background = "#1f2937"
+        panel_background = "#374151"
+        card_background = "#4b5563"
+        text_color = "#f9fafb"
+
+        self.root.configure(bg=app_background)
+        style.configure("TFrame", background=app_background)
+        style.configure("TLabel", background=app_background, foreground=text_color)
+        style.configure(
+            "TLabelframe",
+            background=panel_background,
+            foreground=text_color,
+            bordercolor="#64748b",
+        )
+        style.configure("TLabelframe.Label", background=panel_background, foreground="#fde68a")
+        style.configure(
+            "TButton",
+            background="#475569",
+            foreground=text_color,
+            bordercolor="#64748b",
+            focusthickness=1,
+            padding=(8, 4),
+        )
+        style.map(
+            "TButton",
+            background=(("active", "#64748b"), ("pressed", "#334155")),
+        )
+        style.configure(
+            "TEntry",
+            fieldbackground="#f8fafc",
+            foreground="#111827",
+            bordercolor="#64748b",
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground="#f8fafc",
+            foreground="#111827",
+            bordercolor="#64748b",
+        )
+
+        style.configure("CombatCard.TLabelframe", background=card_background, bordercolor="#94a3b8")
+        style.configure("CombatCard.TLabelframe.Label", background=card_background, foreground="#fde68a")
+        style.configure("Card.TFrame", background=card_background)
+        style.configure("Card.TLabel", background=card_background, foreground=text_color)
+        style.configure("LowHealth.TLabel", background=card_background, foreground="#fecaca")
+        style.configure("Card.TButton", background="#64748b", foreground=text_color, padding=(8, 4))
+        style.map("Card.TButton", background=(("active", "#94a3b8"), ("pressed", "#475569")))
+        style.configure("Panel.TLabelframe", background=panel_background, bordercolor="#64748b")
+        style.configure("Panel.TLabelframe.Label", background=panel_background, foreground="#fde68a")
+        style.configure("Panel.TLabel", background=panel_background, foreground=text_color)
+
         self.main_frame = ttk.Frame(self.root, padding=10)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
 
@@ -41,7 +95,12 @@ class EncounterDashboard:
         self.controls = ttk.Frame(self.main_frame)
         self.controls.pack(fill=tk.X, pady=(4, 10))
 
-        entry_controls = ttk.LabelFrame(self.controls, text="Add player or custom monster", padding=8)
+        entry_controls = ttk.LabelFrame(
+            self.controls,
+            text="Add player or custom monster",
+            padding=8,
+            style="Panel.TLabelframe",
+        )
         entry_controls.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
 
         self.name_var = tk.StringVar()
@@ -86,7 +145,12 @@ class EncounterDashboard:
                 width=7,
             ).grid(row=3, column=column, sticky="w", padx=(0, 4))
 
-        preset_controls = ttk.LabelFrame(self.controls, text="Preset monster", padding=8)
+        preset_controls = ttk.LabelFrame(
+            self.controls,
+            text="Preset monster",
+            padding=8,
+            style="Panel.TLabelframe",
+        )
         preset_controls.pack(side=tk.LEFT, fill=tk.Y)
         preset_names = self.controller.compendium.list_preset_names()
         self.preset_var = tk.StringVar(value=preset_names[0] if preset_names else "")
@@ -110,7 +174,11 @@ class EncounterDashboard:
         )
         self.next_turn_button.pack(anchor="w", pady=(0, 8))
 
-        self.cards_canvas = tk.Canvas(self.main_frame, highlightthickness=0)
+        self.cards_canvas = tk.Canvas(
+            self.main_frame,
+            highlightthickness=0,
+            bg="#1f2937",
+        )
         self.cards_scrollbar = ttk.Scrollbar(
             self.main_frame, orient=tk.VERTICAL, command=self.cards_canvas.yview
         )
@@ -134,8 +202,6 @@ class EncounterDashboard:
             ),
         )
 
-        style = ttk.Style(self.root)
-        style.configure("LowHealth.TLabel", foreground="#c62828")
         self._update_initiative_input()
         self.refresh()
 
@@ -421,7 +487,7 @@ class EncounterDashboard:
             self._create_combatant_card(combatant)
 
     def _create_combatant_card(self, combatant: Combatant) -> None:
-        card = ttk.LabelFrame(self.cards_frame, text=combatant.name, padding=8)
+        card = ttk.LabelFrame(self.cards_frame, text=combatant.name, padding=8, style="CombatCard.TLabelframe")
         card.pack(fill=tk.X, pady=4, padx=2)
 
         hp_percent = combatant.hp_percent
@@ -430,27 +496,26 @@ class EncounterDashboard:
         hp_label = ttk.Label(
             card,
             text=hp_text + ("  LOW HP" if low_health else ""),
-            style="LowHealth.TLabel" if low_health else "TLabel",
+            style="LowHealth.TLabel" if low_health else "Card.TLabel",
         )
         hp_label.pack(anchor="w")
         ability_text = "   ".join(
             f"{label} {combatant.ability_modifiers[ability]:+d}"
             for ability, label in self.ABILITY_LABELS
         )
-        ttk.Label(card, text=ability_text).pack(anchor="w", pady=(2, 0))
-        self._create_gradient_bar(card, hp_percent)
+        ttk.Label(card, text=ability_text, style="Card.TLabel").pack(anchor="w", pady=(2, 0))
 
         if combatant.temp_hp > 0:
-            ttk.Label(card, text=f"Temporary HP {combatant.temp_hp}").pack(anchor="w")
+            ttk.Label(card, text=f"Temporary HP {combatant.temp_hp}", style="Card.TLabel").pack(anchor="w")
             self._create_gradient_bar(
                 card,
                 combatant.temp_hp_percent,
                 height=10,
                 color_end=(21, 101, 192),
             )
-        temp_hp_row = ttk.Frame(card)
+        temp_hp_row = ttk.Frame(card, style="Card.TFrame")
         temp_hp_row.pack(anchor="w", pady=(0, 6))
-        ttk.Label(temp_hp_row, text="Set Temporary HP").pack(
+        ttk.Label(temp_hp_row, text="Set Temporary HP", style="Card.TLabel").pack(
             side=tk.LEFT, padx=(0, 5)
         )
         temp_hp_var = tk.StringVar(value=str(combatant.temp_hp))
@@ -465,7 +530,7 @@ class EncounterDashboard:
             ),
         ).pack(side=tk.LEFT)
 
-        initiative_row = ttk.Frame(card)
+        initiative_row = ttk.Frame(card, style="Card.TFrame")
         initiative_row.pack(anchor="w", pady=(0, 6))
         ttk.Label(initiative_row, text="Initiative").pack(side=tk.LEFT, padx=(0, 5))
         initiative_var = tk.StringVar(value=str(combatant.initiative))
@@ -482,7 +547,7 @@ class EncounterDashboard:
             ),
         ).pack(side=tk.LEFT)
 
-        actions = ttk.Frame(card)
+        actions = ttk.Frame(card, style="Card.TFrame")
         actions.pack(anchor="e")
         ttk.Label(actions, text="Amount").pack(side=tk.LEFT, padx=(0, 5))
         amount_var = tk.StringVar(value="5")
