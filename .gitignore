@@ -1,0 +1,7 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
+# Ignore documentation except README.md
+*.md
+!README.md
