@@ -31,63 +31,60 @@ class EncounterDashboard:
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
+        self.style = style
 
-        app_background = "#1f2937"
-        panel_background = "#374151"
-        card_background = "#4b5563"
-        text_color = "#f9fafb"
+        self.light_theme = {
+            "app": "#f0f0f0",
+            "panel": "#e8e8e8",
+            "card": "#ffffff",
+            "text": "#111827",
+            "border": "#a3a3a3",
+            "title": "#111827",
+            "low_health": "#c62828",
+            "field": "#ffffff",
+            "field_text": "#111827",
+            "button": "#dedede",
+            "button_active": "#cfcfcf",
+            "button_pressed": "#bfbfbf",
+        }
 
-        self.root.configure(bg=app_background)
-        style.configure("TFrame", background=app_background)
-        style.configure("TLabel", background=app_background, foreground=text_color)
-        style.configure(
-            "TLabelframe",
-            background=panel_background,
-            foreground=text_color,
-            bordercolor="#64748b",
-        )
-        style.configure("TLabelframe.Label", background=panel_background, foreground="#fde68a")
-        style.configure(
-            "TButton",
-            background="#475569",
-            foreground=text_color,
-            bordercolor="#64748b",
-            focusthickness=1,
-            padding=(8, 4),
-        )
-        style.map(
-            "TButton",
-            background=(("active", "#64748b"), ("pressed", "#334155")),
-        )
-        style.configure(
-            "TEntry",
-            fieldbackground="#f8fafc",
-            foreground="#111827",
-            bordercolor="#64748b",
-        )
-        style.configure(
-            "TCombobox",
-            fieldbackground="#f8fafc",
-            foreground="#111827",
-            bordercolor="#64748b",
-        )
+        self.dark_theme = {
+            "app": "#1f2937",
+            "panel": "#374151",
+            "card": "#4b5563",
+            "text": "#f9fafb",
+            "border": "#64748b",
+            "title": "#fde68a",
+            "low_health": "#fecaca",
+            "field": "#f8fafc",
+            "field_text": "#111827",
+            "button": "#475569",
+            "button_active": "#64748b",
+            "button_pressed": "#334155",
+        }
 
-        style.configure("CombatCard.TLabelframe", background=card_background, bordercolor="#94a3b8")
-        style.configure("CombatCard.TLabelframe.Label", background=card_background, foreground="#fde68a")
-        style.configure("Card.TFrame", background=card_background)
-        style.configure("Card.TLabel", background=card_background, foreground=text_color)
-        style.configure("LowHealth.TLabel", background=card_background, foreground="#fecaca")
-        style.configure("Card.TButton", background="#64748b", foreground=text_color, padding=(8, 4))
-        style.map("Card.TButton", background=(("active", "#94a3b8"), ("pressed", "#475569")))
-        style.configure("Panel.TLabelframe", background=panel_background, bordercolor="#64748b")
-        style.configure("Panel.TLabelframe.Label", background=panel_background, foreground="#fde68a")
-        style.configure("Panel.TLabel", background=panel_background, foreground=text_color)
+        self.dark_mode_var = tk.BooleanVar(value=False)
 
         self.main_frame = ttk.Frame(self.root, padding=10)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
 
-        self.title_label = ttk.Label(self.main_frame, text="Encounter Dashboard", font=("Segoe UI", 16, "bold"))
-        self.title_label.pack(anchor="w")
+        header_frame = ttk.Frame(self.main_frame)
+        header_frame.pack(fill=tk.X)
+
+        self.title_label = ttk.Label(
+            header_frame,
+            text="Encounter Dashboard",
+            font=("Segoe UI", 16, "bold"),
+        )
+        self.title_label.pack(side=tk.LEFT)
+
+        self.dark_mode_switch = ttk.Checkbutton(
+            header_frame,
+            text="Dark mode",
+            variable=self.dark_mode_var,
+            command=self._toggle_theme,
+        )
+        self.dark_mode_switch.pack(side=tk.RIGHT)
 
         self.turn_label = ttk.Label(self.main_frame, text="Current turn: —", font=("Segoe UI", 11, "bold"))
         self.turn_label.pack(anchor="w", pady=(8, 4))
@@ -177,7 +174,6 @@ class EncounterDashboard:
         self.cards_canvas = tk.Canvas(
             self.main_frame,
             highlightthickness=0,
-            bg="#1f2937",
         )
         self.cards_scrollbar = ttk.Scrollbar(
             self.main_frame, orient=tk.VERTICAL, command=self.cards_canvas.yview
@@ -202,6 +198,7 @@ class EncounterDashboard:
             ),
         )
 
+        self._apply_theme()
         self._update_initiative_input()
         self.refresh()
 
@@ -269,6 +266,116 @@ class EncounterDashboard:
         bar.bind("<Configure>", draw)
         bar.after_idle(draw)
         return bar
+
+    def _apply_theme(self) -> None:
+        is_dark_mode = self.dark_mode_var.get()
+        theme = self.dark_theme if is_dark_mode else self.light_theme
+
+        app_background = theme["app"]
+        panel_background = theme["panel"]
+        card_background = theme["card"]
+        text_color = theme["text"]
+        border_color = theme["border"]
+
+        self.root.configure(bg=app_background)
+        self.style.configure("TFrame", background=app_background)
+        self.style.configure("TLabel", background=app_background, foreground=text_color)
+        self.style.configure(
+            "TCheckbutton",
+            background=app_background,
+            foreground=text_color,
+        )
+        self.style.configure(
+            "TLabelframe",
+            background=panel_background,
+            foreground=text_color,
+            bordercolor=border_color,
+        )
+        self.style.configure(
+            "TLabelframe.Label",
+            background=panel_background,
+            foreground=theme["title"],
+        )
+        self.style.configure(
+            "TButton",
+            background=theme["button"],
+            foreground=text_color,
+            bordercolor=border_color,
+            focusthickness=1,
+            padding=(8, 4),
+        )
+        self.style.map(
+            "TButton",
+            background=(
+                ("active", theme["button_active"]),
+                ("pressed", theme["button_pressed"]),
+            ),
+        )
+        self.style.configure(
+            "TEntry",
+            fieldbackground=theme["field"],
+            foreground=theme["field_text"],
+            bordercolor=border_color,
+        )
+        self.style.configure(
+            "TCombobox",
+            fieldbackground=theme["field"],
+            foreground=theme["field_text"],
+            bordercolor=border_color,
+        )
+
+        self.style.configure(
+            "CombatCard.TLabelframe",
+            background=card_background,
+            bordercolor=border_color,
+        )
+        self.style.configure(
+            "CombatCard.TLabelframe.Label",
+            background=card_background,
+            foreground=theme["title"],
+        )
+        self.style.configure("Card.TFrame", background=card_background)
+        self.style.configure("Card.TLabel", background=card_background, foreground=text_color)
+        self.style.configure(
+            "LowHealth.TLabel",
+            background=card_background,
+            foreground=theme["low_health"],
+        )
+        self.style.configure(
+            "Card.TButton",
+            background=theme["button_active"],
+            foreground=text_color,
+            padding=(8, 4),
+        )
+        self.style.map(
+            "Card.TButton",
+            background=(
+                ("active", theme["button"]),
+                ("pressed", theme["button_pressed"]),
+            ),
+        )
+        self.style.configure(
+            "Panel.TLabelframe",
+            background=panel_background,
+            bordercolor=border_color,
+        )
+        self.style.configure(
+            "Panel.TLabelframe.Label",
+            background=panel_background,
+            foreground=theme["title"],
+        )
+        self.style.configure(
+            "Panel.TLabel",
+            background=panel_background,
+            foreground=text_color,
+        )
+
+        if hasattr(self, "cards_canvas"):
+            self.cards_canvas.configure(bg=app_background)
+
+    def _toggle_theme(self) -> None:
+        self._apply_theme()
+        self.refresh()
 
     def _update_initiative_input(self, _event: tk.Event | None = None) -> None:
         if self.kind_var.get() == "Player":
@@ -532,7 +639,7 @@ class EncounterDashboard:
 
         initiative_row = ttk.Frame(card, style="Card.TFrame")
         initiative_row.pack(anchor="w", pady=(0, 6))
-        ttk.Label(initiative_row, text="Initiative").pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Label(initiative_row, text="Initiative", style="Card.TLabel").pack(side=tk.LEFT, padx=(0, 5))
         initiative_var = tk.StringVar(value=str(combatant.initiative))
         ttk.Entry(
             initiative_row,
@@ -549,7 +656,7 @@ class EncounterDashboard:
 
         actions = ttk.Frame(card, style="Card.TFrame")
         actions.pack(anchor="e")
-        ttk.Label(actions, text="Amount").pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Label(actions, text="Amount", style="Card.TLabel").pack(side=tk.LEFT, padx=(0, 5))
         amount_var = tk.StringVar(value="5")
         ttk.Entry(actions, textvariable=amount_var, width=8).pack(
             side=tk.LEFT, padx=(0, 5)
