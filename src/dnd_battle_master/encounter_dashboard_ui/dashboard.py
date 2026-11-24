@@ -72,7 +72,7 @@ class EncounterDashboard:
 
         self.dark_mode_var = tk.BooleanVar(value=False)
         self.background_image: ImageTk.PhotoImage | None = None
-        self.background_image_path = Path(__file__).resolve().parents[3] / "d-d-dm-screen.jpg"
+        self.background_image_path = Path(__file__).resolve().parents[3] / "Documents" / "d-d-dm-screen.jpg"
 
         self.main_frame = ttk.Frame(self.root, padding=16)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
