@@ -94,6 +94,7 @@ class Compendium:
         if self._database_path is not None:
             self._initialize_database()
             self._load_monsters()
+            self._load_players()
 
     def add_preset_monster(self, monster: Monster) -> None:
         self._presets[monster.name] = monster
@@ -107,13 +108,30 @@ class Compendium:
         return self._presets.get(name) or self._custom.get(name)
 
     def list_preset_names(self) -> List[str]:
-        return list(self._presets.keys())
+        names = set(self._presets) | set(self._custom) | set(self._players)
+        return sorted(names, key=str.lower)
 
     def save_player(self, player: Player) -> None:
         self._players[player.name] = player
+        self._store_player(player)
 
     def lookup_player(self, name: str) -> Player | None:
         return self._players.get(name)
+
+    def is_builtin_preset(self, name: str) -> bool:
+        return name in self._presets and name not in self._custom and name not in self._players
+
+    def delete_saved_combatant(self, name: str) -> bool:
+        removed = False
+        if name in self._custom:
+            del self._custom[name]
+            removed = True
+            self._delete_custom_monster(name)
+        if name in self._players:
+            del self._players[name]
+            removed = True
+            self._delete_player(name)
+        return removed
 
     def save_monster(self, monster: MonsterCustom) -> None:
         self.add_custom_monster(monster)
@@ -185,6 +203,22 @@ class Compendium:
                             for name, _max_hp, _challenge_rating, modifiers in self.DEFAULT_PRESETS
                         ],
                     )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS players (
+                        name TEXT PRIMARY KEY,
+                        max_hp INTEGER NOT NULL CHECK (max_hp > 0),
+                        initiative INTEGER NOT NULL DEFAULT 0,
+                        character_class TEXT NOT NULL DEFAULT '',
+                        strength_modifier INTEGER NOT NULL DEFAULT 0,
+                        dexterity_modifier INTEGER NOT NULL DEFAULT 0,
+                        constitution_modifier INTEGER NOT NULL DEFAULT 0,
+                        intelligence_modifier INTEGER NOT NULL DEFAULT 0,
+                        wisdom_modifier INTEGER NOT NULL DEFAULT 0,
+                        charisma_modifier INTEGER NOT NULL DEFAULT 0
+                    )
+                    """
+                )
 
     def _load_monsters(self) -> None:
         with closing(sqlite3.connect(self._database_path)) as connection:
@@ -261,4 +295,78 @@ class Compendium:
                         custom_stats,
                         *(modifiers[ability] for ability in Combatant.ABILITY_NAMES),
                     ),
+                )
+
+    def _load_players(self) -> None:
+        if self._database_path is None:
+            return
+        with closing(sqlite3.connect(self._database_path)) as connection:
+            rows = connection.execute(
+                """
+                SELECT name, max_hp, initiative, character_class,
+                       strength_modifier, dexterity_modifier,
+                       constitution_modifier, intelligence_modifier,
+                       wisdom_modifier, charisma_modifier
+                FROM players
+                ORDER BY name
+                """
+            ).fetchall()
+        for (
+            name,
+            max_hp,
+            initiative,
+            character_class,
+            *modifier_values,
+        ) in rows:
+            modifiers = dict(zip(Combatant.ABILITY_NAMES, modifier_values))
+            self._players[name] = Player(
+                name=name,
+                max_hp=max_hp,
+                initiative=initiative,
+                character_class=character_class,
+                ability_modifiers=modifiers,
+            )
+
+    def _store_player(self, player: Player) -> None:
+        if self._database_path is None:
+            return
+        with closing(sqlite3.connect(self._database_path)) as connection:
+            with connection:
+                connection.execute(
+                    """
+                    INSERT OR REPLACE INTO players
+                        (name, max_hp, initiative, character_class,
+                         strength_modifier, dexterity_modifier,
+                         constitution_modifier, intelligence_modifier,
+                         wisdom_modifier, charisma_modifier)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        player.name,
+                        player.max_hp,
+                        player.initiative,
+                        player.character_class,
+                        *(player.ability_modifiers[ability]
+                          for ability in Combatant.ABILITY_NAMES),
+                    ),
+                )
+
+    def _delete_custom_monster(self, name: str) -> None:
+        if self._database_path is None:
+            return
+        with closing(sqlite3.connect(self._database_path)) as connection:
+            with connection:
+                connection.execute(
+                    "DELETE FROM monsters WHERE name = ? AND is_custom = 1",
+                    (name,),
+                )
+
+    def _delete_player(self, name: str) -> None:
+        if self._database_path is None:
+            return
+        with closing(sqlite3.connect(self._database_path)) as connection:
+            with connection:
+                connection.execute(
+                    "DELETE FROM players WHERE name = ?",
+                    (name,),
                 )
