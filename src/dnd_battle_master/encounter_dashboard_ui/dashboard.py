@@ -17,6 +17,7 @@ from ..models.player import Player
 class EncounterDashboard:
     LOW_HEALTH_THRESHOLD = 25
     COMBATANT_CARD_HEIGHT = 210
+    DARK_TEXT_COLOR = "#ffffff"
     ABILITY_LABELS = (
         ("strength", "STR"),
         ("dexterity", "DEX"),
@@ -34,7 +35,7 @@ class EncounterDashboard:
         self.root.geometry("1280x820")
         self.root.minsize(960, 640)
 
-        self.FONT_FAMILY = "Segoe UI"
+        self.FONT_FAMILY = "Algerian"
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
@@ -59,12 +60,12 @@ class EncounterDashboard:
             "app": "#1f2937",
             "panel": "#374151",
             "card": "#4b5563",
-            "text": "#f9fafb",
+            "text": self.DARK_TEXT_COLOR,
             "border": "#64748b",
-            "title": "#fde68a",
-            "low_health": "#fecaca",
-            "field": "#f8fafc",
-            "field_text": "#111827",
+            "title": self.DARK_TEXT_COLOR,
+            "low_health": self.DARK_TEXT_COLOR,
+            "field": "#374151",
+            "field_text": self.DARK_TEXT_COLOR,
             "button": "#475569",
             "button_active": "#64748b",
             "button_pressed": "#334155",
@@ -325,12 +326,16 @@ class EncounterDashboard:
             fieldbackground=theme["field"],
             foreground=theme["field_text"],
             bordercolor=border_color,
+            insertcolor=theme["field_text"],
         )
         self.style.configure(
             "TCombobox",
             fieldbackground=theme["field"],
             foreground=theme["field_text"],
             bordercolor=border_color,
+            insertcolor=theme["field_text"],
+            selectforeground=theme["field_text"],
+            selectbackground=theme["field"],
         )
 
         self.style.configure(
@@ -610,7 +615,7 @@ class EncounterDashboard:
 
         self.background_resize_job = None
         canvas_width = width or max(1, self.cards_canvas.winfo_width())
-        canvas_height = height or max(1, self.cards_canvas.winfo_height())
+        viewport_height = max(1, height or self.cards_canvas.winfo_height())
 
         if self.dark_mode_var.get():
             self.cards_canvas.delete("dashboard_background")
@@ -623,16 +628,38 @@ class EncounterDashboard:
 
         try:
             with Image.open(self.background_image_path) as source:
-                fitted = ImageOps.fit(
+                page = ImageOps.fit(
                     source.convert("RGB"),
-                    (canvas_width, canvas_height),
+                    (canvas_width, viewport_height),
                     method=Image.Resampling.LANCZOS,
                     centering=(0.5, 0.5),
                 )
-                base = fitted.convert("RGBA")
-                tint = Image.new("RGBA", fitted.size, (248, 249, 252, 150))
-                base = Image.alpha_composite(base, tint)
-                self.background_image = ImageTk.PhotoImage(base)
+                base_page = page.convert("RGBA")
+                tint = Image.new("RGBA", base_page.size, (248, 249, 252, 150))
+                base_page = Image.alpha_composite(base_page, tint)
+
+                scrollregion = self.cards_canvas.cget("scrollregion")
+                region_height = viewport_height
+                if scrollregion:
+                    if isinstance(scrollregion, str):
+                        region_values = scrollregion.split()
+                    else:
+                        region_values = scrollregion
+                    if len(region_values) == 4:
+                        region_height = max(
+                            viewport_height,
+                            int(float(region_values[3]) - float(region_values[1])),
+                        )
+
+                tiled = Image.new("RGBA", (canvas_width, region_height))
+                for top in range(0, region_height, viewport_height):
+                    remaining_height = min(viewport_height, region_height - top)
+                    if remaining_height == viewport_height:
+                        tiled.paste(base_page, (0, top))
+                    else:
+                        tiled.paste(base_page.crop((0, 0, canvas_width, remaining_height)), (0, top))
+
+                self.background_image = ImageTk.PhotoImage(tiled)
         except (OSError, ValueError):
             self.cards_canvas.delete("dashboard_background")
             self.background_image = None
@@ -665,6 +692,8 @@ class EncounterDashboard:
             y = self._create_combatant_card(combatant, y, canvas_width)
 
         self.cards_canvas.configure(scrollregion=(0, 0, canvas_width, y))
+        if not self.dark_mode_var.get():
+            self._apply_canvas_background(canvas_width)
 
     def _create_combatant_card(self, combatant: Combatant, y: int, canvas_width: int) -> int:
         left = 8
@@ -691,7 +720,11 @@ class EncounterDashboard:
         bottom = y + card_height
         self.cards_canvas.create_rectangle(
             left, y, right, bottom,
-            fill="#ffffff",
+            fill=(
+                self.light_theme["card"]
+                if not self.dark_mode_var.get()
+                else self.dark_theme["card"]
+            ),
             stipple="gray25",
             outline=border_color,
             width=1,
@@ -784,7 +817,12 @@ class EncounterDashboard:
                 )
             row_y += 30
 
-        temp_label = tk.Label(self.cards_canvas, text="Set Temporary HP", bg=self.cards_canvas["bg"])
+        temp_label = tk.Label(
+            self.cards_canvas,
+            text="Set Temporary HP",
+            bg=self.cards_canvas["bg"],
+            fg=text_color,
+        )
         temp_label_id = self.cards_canvas.create_window(
             left + 12, row_y - 8, window=temp_label, anchor="nw", tags=("combatant_card",)
         )
@@ -806,7 +844,12 @@ class EncounterDashboard:
         self.card_widgets.append(temp_set)
 
         initiative_row_y = row_y + 34
-        initiative_label = tk.Label(self.cards_canvas, text="Initiative", bg=self.cards_canvas["bg"])
+        initiative_label = tk.Label(
+            self.cards_canvas,
+            text="Initiative",
+            bg=self.cards_canvas["bg"],
+            fg=text_color,
+        )
         self.cards_canvas.create_window(
             left + 12, initiative_row_y - 8, window=initiative_label, anchor="nw", tags=("combatant_card",)
         )
@@ -828,15 +871,20 @@ class EncounterDashboard:
         self.card_widgets.append(initiative_set)
 
         actions_y = initiative_row_y + 52
-        amount_label = tk.Label(self.cards_canvas, text="Amount", bg=self.cards_canvas["bg"])
+        amount_label = tk.Label(
+            self.cards_canvas,
+            text="Amount",
+            bg=self.cards_canvas["bg"],
+            fg=text_color,
+        )
         self.cards_canvas.create_window(
-            right - 395, actions_y - 8, window=amount_label, anchor="nw", tags=("combatant_card",)
+            right - 470, actions_y - 8, window=amount_label, anchor="nw", tags=("combatant_card",)
         )
         self.card_widgets.append(amount_label)
         amount_var = tk.StringVar(value="5")
         amount_entry = ttk.Entry(self.cards_canvas, textvariable=amount_var, width=8)
         self.cards_canvas.create_window(
-            right - 330, actions_y - 10, window=amount_entry, anchor="nw", tags=("combatant_card",)
+            right - 405, actions_y - 10, window=amount_entry, anchor="nw", tags=("combatant_card",)
         )
         self.card_widgets.append(amount_entry)
         damage_button = ttk.Button(
@@ -845,7 +893,7 @@ class EncounterDashboard:
             command=lambda target=combatant, amount=amount_var: self._damage(target, amount),
         )
         self.cards_canvas.create_window(
-            right - 256, actions_y - 11, window=damage_button, anchor="nw", tags=("combatant_card",)
+            right - 290, actions_y - 11, window=damage_button, anchor="nw", tags=("combatant_card",)
         )
         self.card_widgets.append(damage_button)
         heal_button = ttk.Button(
@@ -854,7 +902,7 @@ class EncounterDashboard:
             command=lambda target=combatant, amount=amount_var: self._heal(target, amount),
         )
         self.cards_canvas.create_window(
-            right - 172, actions_y - 11, window=heal_button, anchor="nw", tags=("combatant_card",)
+            right - 160, actions_y - 11, window=heal_button, anchor="nw", tags=("combatant_card",)
         )
         self.card_widgets.append(heal_button)
 

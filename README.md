@@ -13,6 +13,7 @@ never restores Temporary HP.
 Use the Save button to persist a player or custom monster in SQLite. Saved
 combatants appear in the preset dropdown and can be re-added in later sessions.
 Delete removes only saved combatants; built-in presets remain available.
+Dark mode uses white text throughout the dashboard for improved readability.
 
 When adding a player or custom monster, enter modifiers for Strength, Dexterity,
 Constitution, Intelligence, Wisdom, and Charisma. Preset monsters include default
